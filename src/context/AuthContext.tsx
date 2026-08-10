@@ -97,8 +97,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (!currentUser && !isAuthRoute) {
         // Redirect to login if accessing protected route without auth
         router.push("/login");
-      } else if (currentUser && isAuthRoute && pathname !== "/") {
-        // Redirect to dashboard if trying to access login/signup while already authenticated
+      } else if (currentUser && isAuthRoute) {
+        // Redirect to dashboard if trying to access login/signup/home while already authenticated
         router.push("/dashboard");
       }
     });

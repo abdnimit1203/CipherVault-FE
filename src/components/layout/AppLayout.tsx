@@ -8,16 +8,18 @@ import { useAuth } from "@/context/AuthContext";
 import { CipherLoader } from "@/components/ui/CipherLoader";
 import { usePathname } from "next/navigation";
 import { CustomCursor } from "@/components/ui/CustomCursor";
+import { UnlockVaultModal } from "@/components/UnlockVaultModal";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { loading } = useAuth();
+  const { loading, user, masterKey } = useAuth();
 
   if (loading) {
     return <CipherLoader size="fullscreen" text="Loading Vault..." />;
   }
 
   const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/signup";
+  const needsUnlock = !isPublicPage && !!user && !masterKey;
 
   if (isPublicPage) {
     return (
@@ -66,6 +68,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Global Toaster for notifications */}
       <Toaster richColors position="top-center" />
+
+      {/* Zero-knowledge unlock gate - shown when logged in but the in-memory
+          Master Key was cleared (e.g. browser was closed and reopened) */}
+      {needsUnlock && <UnlockVaultModal />}
     </div>
   );
 }

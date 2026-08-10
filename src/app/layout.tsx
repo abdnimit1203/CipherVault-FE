@@ -40,11 +40,20 @@ export const metadata: Metadata = {
     "Web Application Developer"
   ],
   authors: [
-    { name: "Abdullah Ibne Ali (ABD NIMIT)", url: "https://abdullah-portfolio-frontend.netlify.app/" }
+    { name: "Abdullah Ibne Ali (ABD NIMIT)", url: "https://abdullah-ibne-ali.netlify.app" }
   ],
   creator: "Abdullah Ibne Ali",
   publisher: "Abdullah Ibne Ali",
   manifest: "/manifest.json",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+    },
+  },
   openGraph: {
     type: "website",
     locale: "en_US",
@@ -52,15 +61,52 @@ export const metadata: Metadata = {
     title: "ABD-CipherVault — Zero-Knowledge Password Manager by Abdullah Ibne Ali",
     description: "Client-side encrypted password manager built by Abdullah Ibne Ali. Your passwords are encrypted locally with zero-knowledge AES-256 security.",
     siteName: "ABD-CipherVault",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "ABD-CipherVault — Zero-Knowledge Password Manager",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "ABD-CipherVault — Zero-Knowledge Password Manager by Abdullah Ibne Ali",
     description: "Client-side encrypted password manager built by Abdullah Ibne Ali.",
+    images: ["/og-image.png"],
   },
   alternates: {
     canonical: "https://abd-ciphervault.netlify.app"
   }
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "ABD-CipherVault",
+  alternateName: "CipherVault",
+  applicationCategory: "SecurityApplication",
+  operatingSystem: "Any (Web-based, PWA)",
+  url: "https://abd-ciphervault.netlify.app",
+  description:
+    "A zero-knowledge, client-side encrypted password manager. Passwords are encrypted locally with AES-256-GCM before ever reaching the server — the backend only ever stores ciphertext.",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+  author: {
+    "@type": "Person",
+    name: "Abdullah Ibne Ali",
+    alternateName: "ABD NIMIT",
+    url: "https://abdullah-ibne-ali.netlify.app",
+  },
+  creator: {
+    "@type": "Person",
+    name: "Abdullah Ibne Ali",
+    url: "https://abdullah-ibne-ali.netlify.app",
+  },
 };
 
 export const viewport: Viewport = {
@@ -78,6 +124,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`dark ${spaceGrotesk.variable} ${orbitron.variable}`} suppressHydrationWarning>
+      <head>
+        <script
+          type="application/ld+json"
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      </head>
       <body className={`${spaceGrotesk.className} antialiased`} suppressHydrationWarning>
         <NextTopLoader color="#38bdf8" showSpinner={false} />
         <AuthProvider>
