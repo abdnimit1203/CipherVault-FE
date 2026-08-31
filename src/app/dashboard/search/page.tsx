@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useVault } from "@/context/VaultContext";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
+import { cn } from "@/lib/utils";
 import { VaultItemSkeleton } from "@/components/ui/VaultItemSkeleton";
 
 const PasswordDetailsDialog = dynamic(
@@ -59,19 +60,21 @@ export default function SearchPage() {
 
       {/* Search Input Bar */}
       <div className="relative w-full">
-        <Search className="absolute left-4 top-4 h-5 w-5 text-cyan-400" />
         <Input
           type="text"
           placeholder="Search by title, username, category, owner, or URL..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-12 pr-4 h-14 bg-white/5 border-white/15 text-white placeholder:text-slate-500 rounded-2xl text-base focus-visible:ring-cyan-400/50 shadow-2xl"
+          className="pl-14 pr-14 h-14 bg-white/5 border-white/15 text-white placeholder:text-slate-500 rounded-2xl text-base focus-visible:ring-cyan-400/50 shadow-2xl"
           autoFocus
         />
+        <div className="absolute left-3.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none flex items-center justify-center w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shadow-[0_0_12px_rgba(0,242,254,0.25)]">
+          <Search className="h-4 w-4 text-cyan-300" />
+        </div>
         {searchQuery && (
           <button
             onClick={() => setSearchQuery("")}
-            className="absolute right-4 top-4 text-xs font-bold text-slate-400 hover:text-white bg-white/10 px-2 py-1 rounded-lg"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 z-10 text-xs font-bold text-slate-400 hover:text-white bg-white/10 hover:bg-white/20 px-2.5 py-1 rounded-lg transition-colors"
           >
             Clear
           </button>
@@ -113,33 +116,34 @@ export default function SearchPage() {
             <p className="text-xs text-slate-400 mt-1">Try adjusting your search query or category filter.</p>
           </div>
         ) : (
-          <div className="grid gap-3">
+          <div className="glass-card rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl overflow-hidden divide-y divide-white/10">
             {filteredItems.map((item, idx) => (
-              <motion.div
+              <div
                 key={item.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: idx * 0.04 }}
                 onClick={() => {
                   setSelectedItem(item);
                   setIsDialogOpen(true);
                 }}
-                className="glass-card p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/10 transition-all duration-200 cursor-pointer border border-white/10 group shadow-lg"
+                className={cn(
+                  "p-3.5 sm:p-4 md:p-4.5 flex items-center justify-between cursor-pointer transition-all duration-200 group",
+                  idx % 2 === 0 ? "bg-transparent" : "bg-white/[0.035]",
+                  "hover:bg-cyan-500/[0.08]"
+                )}
               >
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-sky-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-300 font-extrabold text-base shrink-0 group-hover:scale-105 transition-transform shadow-inner">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 pr-2 sm:pr-4">
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 text-cyan-300 flex items-center justify-center font-bold text-lg sm:text-xl border border-white/15 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
                     {item.icon}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-white text-base truncate group-hover:text-cyan-300 transition-colors max-w-[180px] sm:max-w-none">
+                      <h4 className="font-bold text-white text-sm sm:text-base group-hover:text-cyan-300 transition-colors leading-snug truncate max-w-[170px] xs:max-w-[220px] sm:max-w-none">
                         {item.title}
                       </h4>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 shrink-0">
                         {item.owner}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 truncate flex items-center gap-1.5 mt-0.5 font-medium">
+                    <p className="text-xs text-slate-400 mt-0.5 truncate font-medium max-w-[200px] sm:max-w-xs md:max-w-md flex items-center gap-1.5">
                       <span className="truncate">{item.username || "No username"}</span>
                       {item.url && (
                         <span className="text-slate-500 truncate hidden sm:inline">
@@ -150,12 +154,12 @@ export default function SearchPage() {
                   </div>
                 </div>
 
-                <div className="w-full sm:w-auto flex justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-white/10">
-                  <button className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-cyan-500/10 group-hover:bg-cyan-500/20 text-cyan-300 text-xs font-bold text-center transition-all border border-cyan-500/25">
-                    View Details &rsaquo;
+                <div className="flex items-center gap-2 shrink-0">
+                  <button className="px-3.5 py-1.5 rounded-full bg-cyan-500/10 group-hover:bg-cyan-500/20 text-cyan-300 text-xs font-bold transition-all border border-cyan-500/25">
+                    Details &rsaquo;
                   </button>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         )}

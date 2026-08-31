@@ -36,3 +36,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
   files simply not being in `public/` yet. Always verify both files exist at
   the exact declared dimensions before assuming the PWA config itself is
   broken.
+
+## Real-Device Responsive Testing Targets
+
+- **Primary Device Profiles:**
+  - **POCO X2:** `393 × 873 px` @ `2.75 DPR`
+  - **Realme C85 Pro:** `412 × 895 px` @ `2.625 DPR`
+- **Testing Directive:** Before making any responsive changes, test the UI against these two custom mobile profiles. Treat these as our primary real-device responsive targets. Do not optimize only for generic 375px/390px breakpoints; inspect the actual layout behavior across these viewport widths and the existing Tailwind breakpoints before changing anything.
+

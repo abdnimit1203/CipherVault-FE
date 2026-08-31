@@ -14,6 +14,7 @@ import axios from "axios";
 import { toast } from "sonner";
 
 import { deriveMasterKey } from "@/lib/crypto";
+import { PinInput } from "@/components/ui/PinInput";
 
 export default function SettingsPage() {
   const { dbUser, setDbUser, user, masterKey, logout } = useAuth();
@@ -69,10 +70,10 @@ export default function SettingsPage() {
   };
 
   // 1. Verify Current PIN or Master Password before allowing PIN update
-  const handleVerifyCurrentPin = async () => {
-    const input = currentVerificationInput.trim();
+  const handleVerifyCurrentPin = async (overridePin?: string) => {
+    const input = (overridePin !== undefined ? overridePin : currentVerificationInput).trim();
     if (!input) {
-      toast.error("Please enter your current PIN or Master Password.");
+      toast.error("Please enter your 4-digit PIN or Master Password.");
       return;
     }
     if (!auth.currentUser) return;
@@ -125,8 +126,8 @@ export default function SettingsPage() {
 
   // 2. Save / Update Security PIN
   const handleSavePin = async () => {
-    if (!pinInput.trim() || pinInput.trim().length < 4) {
-      toast.error("Security PIN must be at least 4 digits/characters long.");
+    if (!pinInput.trim() || pinInput.trim().length !== 4) {
+      toast.error("Security PIN must be exactly 4 numeric digits.");
       return;
     }
 
@@ -185,28 +186,29 @@ export default function SettingsPage() {
         <CardContent className="p-6 md:p-8 pt-0 space-y-6">
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-              <div className="w-28 h-28 rounded-full bg-slate-900 flex items-center justify-center overflow-hidden border-2 border-cyan-400/40 shadow-xl relative">
+              <div 
+                className="w-28 h-28 rounded-full bg-slate-900 flex items-center justify-center overflow-hidden border-2 border-cyan-400/40 shadow-xl relative isolate"
+                style={{ clipPath: "circle(50% at 50% 50%)" }}
+              >
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Profile Avatar" className="w-full h-full object-cover" />
                 ) : (
                   <User className="w-12 h-12 text-cyan-400" />
                 )}
 
+                {/* Bottom half semi-transparent change badge strictly clipped inside the circle */}
+                <div className="absolute bottom-0 inset-x-0 bg-slate-950/80 pb-2 pt-1 flex items-center justify-center gap-1 text-[10px] font-bold text-cyan-300 border-t border-cyan-500/30 group-hover:bg-slate-950/95 transition-colors">
+                  <Camera className="w-3 h-3 text-cyan-400" />
+                  <span>Change</span>
+                </div>
+
                 {isUploading && (
-                  <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center text-cyan-300">
+                  <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-cyan-300 z-10">
                     <Loader2 className="w-7 h-7 animate-spin mb-1" />
                     <span className="text-[10px] font-bold">Uploading</span>
                   </div>
                 )}
               </div>
-              <button 
-                type="button" 
-                disabled={isUploading}
-                className="absolute inset-0 bg-slate-950/70 text-white rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 border border-cyan-400/50"
-              >
-                <Camera className="w-6 h-6 mb-1 text-cyan-300" />
-                <span className="text-xs font-semibold">Upload Photo</span>
-              </button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -248,7 +250,7 @@ export default function SettingsPage() {
             Security PIN / Private Reveal Code
           </CardTitle>
           <CardDescription className="text-slate-300 text-sm leading-relaxed">
-            Set a 4-digit or 6-digit Private PIN code. 
+            Set a 4-digit Private PIN code. 
             This PIN code is required to reveal or edit passwords in your vault—protecting both Master Password and Google users from unauthorized reveals!
           </CardDescription>
         </CardHeader>
@@ -259,8 +261,8 @@ export default function SettingsPage() {
               <div className="flex items-center gap-3 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
                 <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
                 <div className="flex-1">
-                  <p className="text-sm font-bold text-emerald-300">Security PIN is Active (••••)</p>
-                  <p className="text-xs text-slate-300">Your vault reveals and edits require PIN verification.</p>
+                  <p className="text-sm font-bold text-emerald-300">Security PIN is Active (4-Digit Protection)</p>
+                  <p className="text-xs text-slate-300">Your vault reveals and edits require 4-digit PIN verification.</p>
                 </div>
               </div>
 
@@ -274,37 +276,39 @@ export default function SettingsPage() {
             </div>
           ) : hasPin && isChangingPin && !isCurrentVerified ? (
             /* STATE 2: RE-ENTER CURRENT PIN OR MASTER PASSWORD VERIFICATION */
-            <div className="space-y-4 bg-slate-900/60 p-5 rounded-2xl border border-cyan-500/20">
+            <div className="space-y-5 bg-slate-900/70 p-6 rounded-3xl border border-cyan-500/20 text-center">
               <div className="space-y-1">
-                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <h4 className="text-base font-bold text-white flex items-center justify-center gap-2">
                   <Lock className="w-4 h-4 text-cyan-400" />
                   Step 1 of 2: Verify Your Identity
                 </h4>
-                <p className="text-xs text-slate-300">
-                  Enter your <b>Current Security PIN</b> or <b>Master Password</b> to unlock PIN modification.
+                <p className="text-xs text-slate-300 max-w-sm mx-auto">
+                  Enter your current <b>4-digit Security PIN</b> or <b>Master Password</b> to unlock PIN modification.
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <Input 
-                  type="password"
-                  placeholder="Enter current PIN or Password"
+              <div className="flex flex-col items-center gap-4 py-2">
+                <PinInput
                   value={currentVerificationInput}
-                  onChange={(e) => setCurrentVerificationInput(e.target.value)}
-                  className="bg-white/5 border-white/15 text-white font-mono text-base sm:max-w-xs focus-visible:ring-cyan-400/50"
+                  onChange={setCurrentVerificationInput}
+                  onComplete={(pin) => handleVerifyCurrentPin(pin)}
+                  disabled={isVerifyingCurrent}
+                  autoFocus
+                  length={4}
                 />
-                <div className="flex gap-2">
+
+                <div className="flex gap-2 justify-center">
                   <Button 
-                    onClick={handleVerifyCurrentPin} 
-                    disabled={isVerifyingCurrent || !currentVerificationInput.trim()}
-                    className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold px-5 rounded-2xl"
+                    onClick={() => handleVerifyCurrentPin()} 
+                    disabled={isVerifyingCurrent || currentVerificationInput.length < 4}
+                    className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold px-6 rounded-full text-xs shadow-lg shadow-cyan-500/20"
                   >
                     {isVerifyingCurrent ? <Loader2 className="w-4 h-4 animate-spin" /> : "Verify & Unlock"}
                   </Button>
                   <Button 
                     onClick={() => { setIsChangingPin(false); setCurrentVerificationInput(""); }}
                     variant="ghost" 
-                    className="text-slate-400 hover:text-white rounded-2xl"
+                    className="text-slate-400 hover:text-white rounded-full text-xs"
                   >
                     Cancel
                   </Button>
@@ -313,35 +317,34 @@ export default function SettingsPage() {
             </div>
           ) : (
             /* STATE 3: SET NEW PIN (Unlocked or First Time Setup) */
-            <div className="space-y-4">
+            <div className="space-y-6">
               {hasPin && isCurrentVerified && (
                 <div className="p-3 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-                  Identity verified! Set your new 4-digit Private PIN code below.
+                  Identity verified! Enter your new 4-digit Private PIN code below.
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2 max-w-md">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-300 font-semibold">New Security PIN</Label>
-                  <Input 
-                    type="password"
-                    maxLength={8}
-                    placeholder="e.g. 1655"
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div className="space-y-2 text-center sm:text-left">
+                  <Label className="text-xs text-slate-300 font-semibold block">New 4-Digit PIN</Label>
+                  <PinInput
                     value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    className="bg-white/5 border-white/15 text-white font-mono text-base tracking-widest focus-visible:ring-cyan-400/50"
+                    onChange={setPinInput}
+                    disabled={isSavingPin}
+                    autoFocus={!hasPin || isCurrentVerified}
+                    length={4}
+                    className="justify-center sm:justify-start"
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-300 font-semibold">Confirm New PIN</Label>
-                  <Input 
-                    type="password"
-                    maxLength={8}
-                    placeholder="Confirm PIN"
+                <div className="space-y-2 text-center sm:text-left">
+                  <Label className="text-xs text-slate-300 font-semibold block">Confirm 4-Digit PIN</Label>
+                  <PinInput
                     value={confirmPinInput}
-                    onChange={(e) => setConfirmPinInput(e.target.value)}
-                    className="bg-white/5 border-white/15 text-white font-mono text-base tracking-widest focus-visible:ring-cyan-400/50"
+                    onChange={setConfirmPinInput}
+                    disabled={isSavingPin}
+                    length={4}
+                    className="justify-center sm:justify-start"
                   />
                 </div>
               </div>
@@ -349,8 +352,8 @@ export default function SettingsPage() {
               <div className="flex items-center gap-3 pt-2">
                 <Button 
                   onClick={handleSavePin} 
-                  disabled={isSavingPin || !pinInput.trim() || !confirmPinInput.trim()}
-                  className="bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold px-6 rounded-2xl shadow-lg shadow-cyan-500/20"
+                  disabled={isSavingPin || pinInput.length !== 4 || confirmPinInput.length !== 4}
+                  className="bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold px-7 rounded-full text-xs shadow-lg shadow-cyan-500/20"
                 >
                   {isSavingPin ? <Loader2 className="w-4 h-4 animate-spin" /> : hasPin ? "Update Security PIN" : "Save Security PIN"}
                 </Button>
@@ -359,7 +362,7 @@ export default function SettingsPage() {
                   <Button 
                     onClick={() => { setIsChangingPin(false); setIsCurrentVerified(false); setPinInput(""); setConfirmPinInput(""); }}
                     variant="ghost" 
-                    className="text-slate-400 hover:text-white rounded-2xl"
+                    className="text-slate-400 hover:text-white rounded-full text-xs"
                   >
                     Cancel
                   </Button>

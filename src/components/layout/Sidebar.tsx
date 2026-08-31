@@ -27,18 +27,21 @@ export function Sidebar() {
   return (
     <aside className="hidden md:flex flex-col w-64 h-screen border-r border-white/10 glass-nav sticky top-0 z-20">
       <div className="flex items-center h-20 px-6 border-b border-white/10">
-        <Link href="/" className="flex items-center gap-3 font-bold text-xl tracking-tight hover:opacity-90 transition-opacity">
+        <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
           <Image 
             src="/app-logo-icon.svg" 
             alt="ABD-CipherVault Logo" 
-            width={32} 
-            height={32} 
-            className="w-8 h-8 filter drop-shadow-[0_0_8px_rgba(0,242,254,0.6)]" 
+            width={34} 
+            height={34} 
+            className="w-8 h-8 filter drop-shadow-[0_0_8px_rgba(0,242,254,0.6)] shrink-0" 
             priority 
           />
-          <div className="flex flex-col">
-            <span className="font-orbitron font-extrabold text-base tracking-wider bg-gradient-to-r from-sky-400 via-cyan-300 to-indigo-300 bg-clip-text text-transparent">
-              ABD-CipherVault
+          <div className="flex flex-col justify-center">
+            <span className="text-[10px] font-extrabold tracking-widest uppercase text-cyan-400 font-orbitron leading-none">
+              ABD
+            </span>
+            <span className="font-orbitron font-extrabold text-lg tracking-wide bg-gradient-to-r from-sky-400 via-cyan-300 to-indigo-300 bg-clip-text text-transparent leading-tight">
+              CipherVault
             </span>
           </div>
         </Link>

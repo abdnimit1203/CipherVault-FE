@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { deriveMasterKey, encryptVaultItem } from "@/lib/crypto";
 import { auth } from "@/lib/firebase";
+import { PinInput } from "@/components/ui/PinInput";
 import axios from "axios";
 
 export function PasswordDetailsDialog({ 
@@ -86,9 +87,10 @@ export function PasswordDetailsDialog({
     }
   };
 
-  const handleVerifyOrSetPin = async () => {
-    if (!pinOrPassword.trim()) {
-      toast.error("Please enter your Security PIN or Master Password.");
+  const handleVerifyOrSetPin = async (overridePin?: string) => {
+    const pinToUse = (overridePin !== undefined ? overridePin : pinOrPassword).trim();
+    if (!pinToUse) {
+      toast.error("Please enter your 4-digit Security PIN or Master Password.");
       return;
     }
 
@@ -103,10 +105,10 @@ export function PasswordDetailsDialog({
 
     try {
       // 1. If user has no Security PIN yet, set this as their new Security PIN!
-      if (!hasPinConfigured && pinOrPassword.trim().length >= 4) {
+      if (!hasPinConfigured && pinToUse.length >= 4) {
         const pinRes = await axios.put(
           `${apiUrl}/auth/pin`,
-          { pin: pinOrPassword.trim() },
+          { pin: pinToUse },
           { headers: { Authorization: `Bearer ${token}` } }
         );
 
@@ -123,7 +125,7 @@ export function PasswordDetailsDialog({
       try {
         const verifyRes = await axios.post(
           `${apiUrl}/auth/verify-pin`,
-          { pin: pinOrPassword.trim() },
+          { pin: pinToUse },
           { headers: { Authorization: `Bearer ${token}` } }
         );
 
@@ -138,7 +140,7 @@ export function PasswordDetailsDialog({
       } catch (pinErr: any) {
         // Fallback to Master Password verification if PIN fails
         if (masterKey && dbUser?.email) {
-          const derived = await deriveMasterKey(pinOrPassword.trim(), dbUser.email);
+          const derived = await deriveMasterKey(pinToUse, dbUser.email);
           const isValid = derived.length === masterKey.length && derived.every((val, i) => val === masterKey[i]);
           
           if (isValid) {
@@ -533,64 +535,64 @@ export function PasswordDetailsDialog({
           </>
         ) : (
           /* SECURITY PIN / PRIVATE CODE VERIFICATION PROMPT */
-          <>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-white">
-                <KeyRound className="w-5 h-5 text-cyan-400" />
-                {hasPinConfigured ? "Security PIN Verification" : "Configure Private PIN Code"}
-              </DialogTitle>
-              <DialogDescription className="text-slate-300 text-xs leading-relaxed">
-                {hasPinConfigured ? (
-                  <>Enter your 4-digit Private PIN code or Master Password to reveal credentials for <b className="text-cyan-300">{item.title}</b>.</>
-                ) : (
-                  <>You haven&apos;t set a Private PIN yet! Enter a 4-digit or 6-digit PIN below to set it now and reveal credentials for <b className="text-cyan-300">{item.title}</b>.</>
-                )}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="verify-pin" className="text-slate-300 font-semibold text-xs">
-                  {hasPinConfigured ? "Security PIN / Master Password" : "Create Private Security PIN"}
-                </Label>
-                <Input 
-                  id="verify-pin" 
-                  type="password" 
-                  placeholder={hasPinConfigured ? "••••••••" : "Enter new PIN (e.g. 4-digits)"}
-                  value={pinOrPassword}
-                  onChange={(e) => setPinOrPassword(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleVerifyOrSetPin()}
-                  autoFocus
-                  maxLength={16}
-                  className="bg-white/5 border-white/15 text-white font-mono text-center tracking-widest text-lg focus-visible:ring-cyan-400/50"
-                />
+          <div className="py-2 space-y-6">
+            <div className="flex flex-col items-center justify-center text-center space-y-3">
+              <div className="w-16 h-16 rounded-3xl bg-slate-900/90 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_25px_rgba(0,242,254,0.25)] relative overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-t from-cyan-500/10 to-transparent pointer-events-none" />
+                <Lock className="w-8 h-8 text-cyan-300 filter drop-shadow-[0_0_8px_rgba(0,242,254,0.6)]" />
               </div>
+              <div className="space-y-1">
+                <h3 className="text-xl font-extrabold tracking-tight text-white">
+                  {hasPinConfigured ? "4-digit code" : "Set 4-Digit Security PIN"}
+                </h3>
+                <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
+                  {hasPinConfigured ? (
+                    <>Please enter your 4-digit PIN to reveal credentials for <span className="font-semibold text-cyan-300">{item.title}</span>.</>
+                  ) : (
+                    <>Create your 4-digit Private PIN to protect credentials for <span className="font-semibold text-cyan-300">{item.title}</span>.</>
+                  )}
+                </p>
+              </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="space-y-5">
+              <PinInput
+                value={pinOrPassword}
+                onChange={setPinOrPassword}
+                onComplete={(pin) => handleVerifyOrSetPin(pin)}
+                disabled={isVerifying}
+                autoFocus
+                length={4}
+              />
+
+              <div className="flex items-center justify-center gap-3 pt-2">
                 <Button 
                   variant="ghost" 
-                  onClick={() => setShowSecurityPrompt(false)} 
+                  onClick={() => {
+                    setShowSecurityPrompt(false);
+                    setPinOrPassword("");
+                  }} 
                   disabled={isVerifying}
-                  className="text-slate-400 hover:text-white hover:bg-white/5"
+                  className="rounded-full px-5 text-slate-400 hover:text-white hover:bg-white/5 text-xs font-semibold"
                 >
                   Cancel
                 </Button>
                 <Button 
-                  onClick={handleVerifyOrSetPin} 
-                  disabled={isVerifying || !pinOrPassword.trim()} 
-                  className="min-w-[100px] bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold shadow-lg shadow-cyan-500/20"
+                  onClick={() => handleVerifyOrSetPin()} 
+                  disabled={isVerifying || pinOrPassword.length < 4} 
+                  className="rounded-full px-6 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold text-xs shadow-lg shadow-cyan-500/25"
                 >
                   {isVerifying ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : hasPinConfigured ? (
-                    "Verify & Reveal"
+                    "Verify PIN"
                   ) : (
-                    "Set PIN & Reveal"
+                    "Set PIN"
                   )}
                 </Button>
               </div>
             </div>
-          </>
+          </div>
         )}
 
       </DialogContent>
