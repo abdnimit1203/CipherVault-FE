@@ -1,346 +1,362 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ShieldCheck, Plus, Search, MoreVertical, Key, AlertTriangle, ShieldAlert, Clock } from "lucide-react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ShieldCheck, Plus, Search, AlertTriangle, ShieldAlert, ChevronRight, ArrowLeft,
+  LayoutList, Clock, X,
+} from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
+import { useRouter, useSearchParams } from "next/navigation";
 
 const PasswordDetailsDialog = dynamic(
   () => import("@/components/PasswordDetailsDialog").then(mod => mod.PasswordDetailsDialog),
   { ssr: false }
 );
 import { useAuth } from "@/context/AuthContext";
-import { useVault } from "@/context/VaultContext";
-import { auth } from "@/lib/firebase";
-import { toast } from "sonner";
+import { useVault, type DecryptedVaultItem } from "@/context/VaultContext";
 import { VaultItemSkeleton } from "@/components/ui/VaultItemSkeleton";
+import {
+  FOLDER_NAMES, FOLDER_STYLES, folderOf, isFolderName, isWeakPassword, type FolderName,
+} from "@/lib/vaultFolders";
+
+/** Which list the screen is showing. `null` = the folder home screen. */
+type View = FolderName | "all" | "weak" | "reused" | null;
+
+const parseView = (v: string | null): View =>
+  isFolderName(v) || v === "all" || v === "weak" || v === "reused" ? v : null;
+
+// Set when we push a view from inside the app, so the in-app back arrow can use
+// history.back() (matches the phone's back gesture) instead of stacking entries.
+let pushedFromHome = false;
 
 export default function DashboardPage() {
+  return (
+    <Suspense fallback={<div className="p-4 max-w-5xl mx-auto"><VaultItemSkeleton count={4} /></div>}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
   const { user, dbUser } = useAuth();
   const { vaultItems, isLoading, refetchVaultItems } = useVault();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const view = parseView(searchParams.get("f"));
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const [greeting, setGreeting] = useState("Good Day");
   const [greetingIcon, setGreetingIcon] = useState("👋");
-  const [currentTime, setCurrentTime] = useState<string>("");
-  const [currentDate, setCurrentDate] = useState<string>("");
-  const [isMounted, setIsMounted] = useState(false);
+  const [currentTime, setCurrentTime] = useState("");
+  const [currentDate, setCurrentDate] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
-  // Dialog state
-  const [selectedItem, setSelectedItem] = useState<any>(null);
+  const [selectedItem, setSelectedItem] = useState<DecryptedVaultItem | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   useEffect(() => {
-    setIsMounted(true);
-    const updateTimeAndGreeting = () => {
+    const tick = () => {
       const now = new Date();
       const hour = now.getHours();
-      if (hour >= 0 && hour < 5) {
-        setGreeting("Good Late Night");
-        setGreetingIcon("🌙");
-      } else if (hour >= 5 && hour < 12) {
-        setGreeting("Good Morning");
-        setGreetingIcon("🌅");
-      } else if (hour >= 12 && hour < 18) {
-        setGreeting("Good Afternoon");
-        setGreetingIcon("☀️");
-      } else {
-        setGreeting("Good Evening");
-        setGreetingIcon("🌆");
-      }
-      setCurrentTime(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      setCurrentDate(now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
+      if (hour < 5) { setGreeting("Good Late Night"); setGreetingIcon("🌙"); }
+      else if (hour < 12) { setGreeting("Good Morning"); setGreetingIcon("🌅"); }
+      else if (hour < 18) { setGreeting("Good Afternoon"); setGreetingIcon("☀️"); }
+      else { setGreeting("Good Evening"); setGreetingIcon("🌆"); }
+      setCurrentTime(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      // en-GB → day before month ("Wed, 2 Dec")
+      setCurrentDate(now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }));
     };
-
-    updateTimeAndGreeting();
-    const timer = setInterval(updateTimeAndGreeting, 1000);
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const getFirstName = () => {
-    if (dbUser?.fullName?.trim()) {
-      return dbUser.fullName.trim().split(" ")[0];
-    }
-    if (user?.displayName?.trim()) {
-      return user.displayName.trim().split(" ")[0];
-    }
+  // Reset search whenever the user switches folder/view (adjust-state-during-render
+  // pattern, avoids a setState-in-effect cascade), and scroll the <main> back to top.
+  const [prevView, setPrevView] = useState<View>(view);
+  if (prevView !== view) {
+    setPrevView(view);
+    setSearchQuery("");
+  }
+  useEffect(() => {
+    rootRef.current?.closest("main")?.scrollTo({ top: 0 });
+  }, [view]);
+
+  const firstName = (() => {
+    if (dbUser?.fullName?.trim()) return dbUser.fullName.trim().split(" ")[0];
+    if (user?.displayName?.trim()) return user.displayName.trim().split(" ")[0];
     if (user?.email) {
-      const prefix = user.email.split("@")[0];
-      const clean = prefix.split(".")[0].split("_")[0].split("-")[0];
+      const clean = user.email.split("@")[0].split(/[._-]/)[0];
       if (clean) return clean.charAt(0).toUpperCase() + clean.slice(1);
     }
     return "User";
+  })();
+
+  // ---- Security analysis -------------------------------------------------
+  const { weakIds, reusedIds } = useMemo(() => {
+    const counts: Record<string, number> = {};
+    vaultItems.forEach(i => { if (i.password) counts[i.password] = (counts[i.password] || 0) + 1; });
+    return {
+      weakIds: new Set(vaultItems.filter(i => isWeakPassword(i.password)).map(i => i.id)),
+      reusedIds: new Set(vaultItems.filter(i => i.password && counts[i.password] > 1).map(i => i.id)),
+    };
+  }, [vaultItems]);
+  const weakCount = weakIds.size;
+  const reusedCount = reusedIds.size;
+  const healthScore = vaultItems.length === 0
+    ? 100
+    : Math.max(0, Math.min(100, Math.round(100 - weakCount * 15 - reusedCount * 25)));
+  const health = healthScore >= 80
+    ? { label: "Optimal", ring: "border-emerald-400", text: "text-emerald-400" }
+    : healthScore >= 50
+      ? { label: "Warning", ring: "border-amber-400", text: "text-amber-400" }
+      : { label: "Critical", ring: "border-rose-500", text: "text-rose-400" };
+
+  // ---- Lists ---------------------------------------------------------------
+  const folderCounts = useMemo(() => {
+    const c = Object.fromEntries(FOLDER_NAMES.map(f => [f, 0])) as Record<FolderName, number>;
+    vaultItems.forEach(i => { c[folderOf(i)]++; });
+    return c;
+  }, [vaultItems]);
+
+  const recentItems = useMemo(
+    () => [...vaultItems]
+      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""))
+      .slice(0, 4),
+    [vaultItems]
+  );
+
+  const query = searchQuery.toLowerCase().trim();
+  const matches = (item: DecryptedVaultItem) =>
+    !query ||
+    item.title?.toLowerCase().includes(query) ||
+    item.username?.toLowerCase().includes(query) ||
+    item.category?.toLowerCase().includes(query) ||
+    item.owner?.toLowerCase().includes(query);
+
+  const listItems = useMemo(() => {
+    let base = vaultItems;
+    if (isFolderName(view)) base = base.filter(i => folderOf(i) === view);
+    else if (view === "weak") base = base.filter(i => weakIds.has(i.id));
+    else if (view === "reused") base = base.filter(i => reusedIds.has(i.id));
+    return base
+      .filter(matches)
+      .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vaultItems, view, query, weakIds, reusedIds]);
+
+  // ---- Navigation ------------------------------------------------------------
+  const openView = (v: Exclude<View, null>) => {
+    pushedFromHome = true;
+    router.push(`/dashboard?f=${v}`, { scroll: false });
   };
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<'all' | 'weak' | 'reused'>('all');
-
-  // Dynamic Security Calculations
-  const isWeakPassword = (pass?: string) => {
-    if (!pass) return true;
-    if (pass.length < 10) return true;
-    const hasUpper = /[A-Z]/.test(pass);
-    const hasNum = /[0-9]/.test(pass);
-    const hasSpecial = /[^A-Za-z0-9]/.test(pass);
-    return !(hasUpper && (hasNum || hasSpecial));
+  const goHome = () => {
+    if (pushedFromHome) { pushedFromHome = false; router.back(); }
+    else router.replace("/dashboard", { scroll: false });
   };
+  const openItem = (item: DecryptedVaultItem) => { setSelectedItem(item); setIsDialogOpen(true); };
 
-  const weakCount = vaultItems.filter(item => isWeakPassword(item.password)).length;
+  const isSearchingHome = view === null && query.length > 0;
 
-  const passwordCounts = vaultItems.reduce((acc, item) => {
-    if (item.password) {
-      acc[item.password] = (acc[item.password] || 0) + 1;
-    }
-    return acc;
-  }, {} as Record<string, number>);
-
-  const reusedCount = vaultItems.filter(item => item.password && passwordCounts[item.password] > 1).length;
-
-  const healthScore = vaultItems.length === 0 ? 100 : Math.max(0, Math.min(100, Math.round(100 - (weakCount * 15) - (reusedCount * 25))));
-
-  // Filtered Vault Items based on Search Query & Active Metric Filter
-  const filteredVaultItems = vaultItems.filter(item => {
-    const query = searchQuery.toLowerCase().trim();
-    const matchesSearch = !query ||
-      item.title?.toLowerCase().includes(query) ||
-      item.username?.toLowerCase().includes(query) ||
-      item.category?.toLowerCase().includes(query) ||
-      item.owner?.toLowerCase().includes(query);
-
-    if (activeFilter === 'weak') {
-      return matchesSearch && isWeakPassword(item.password);
-    }
-    if (activeFilter === 'reused') {
-      return matchesSearch && item.password && passwordCounts[item.password] > 1;
-    }
-    return matchesSearch;
-  });
+  const viewMeta = (() => {
+    if (isFolderName(view)) return { title: view, subtitle: `${folderCounts[view]} items`, style: FOLDER_STYLES[view] };
+    if (view === "all") return { title: "All items", subtitle: `${vaultItems.length} items`, style: null };
+    if (view === "weak") return { title: "Weak passwords", subtitle: "Shorter than 10 chars or missing uppercase + number/symbol", style: null };
+    if (view === "reused") return { title: "Reused passwords", subtitle: "Same password used on more than one item", style: null };
+    return null;
+  })();
 
   return (
-    <div className="flex-1 p-3.5 sm:p-4 md:p-8 space-y-4 md:space-y-8 max-w-5xl mx-auto">
+    <div ref={rootRef} className="flex-1 px-3.5 pt-3.5 pb-6 sm:p-4 md:p-8 space-y-4 md:space-y-6 max-w-5xl mx-auto">
 
-      {/* Floating Greeting Card Section */}
-      <motion.section
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="glass-card p-4 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl relative overflow-hidden border border-cyan-500/20 shadow-2xl bg-gradient-to-r from-cyan-950/20 via-sky-950/10 to-indigo-950/20"
-      >
-        <div className="absolute top-0 right-0 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4 relative z-10">
-          <div className="space-y-1 sm:space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-base sm:text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-1.5">
-                <span>{greetingIcon}</span>
-                <span className="bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent">
-                  {greeting}, {getFirstName()}!
-                </span>
+      {view === null ? (
+        /* ---------- Compact header: greeting + vault health in one card ---------- */
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="glass-card rounded-2xl sm:rounded-3xl relative overflow-hidden border border-cyan-500/20 shadow-xl bg-gradient-to-r from-cyan-950/20 via-sky-950/10 to-indigo-950/20"
+        >
+          <div className="absolute -top-16 -right-16 w-56 h-56 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 p-3.5 sm:p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-[15px] sm:text-xl font-bold tracking-tight text-white truncate">
+                <span className="mr-1.5">{greetingIcon}</span>{greeting}, {firstName}!
               </h1>
-              {currentTime && (
-                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-xs font-mono font-medium shadow-inner">
-                  <Clock className="w-3 h-3 text-cyan-400 animate-pulse" />
-                  <span>{currentTime}</span>
-                  <span className="text-slate-500">•</span>
-                  <span className="text-slate-300">{currentDate}</span>
-                </div>
-              )}
-            </div>
-            <p className="text-slate-300 text-[11px] sm:text-xs md:text-sm font-medium flex items-center gap-1.5 pt-0.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
-              <span>Your vault is protected with zero-knowledge AES-256-GCM encryption.</span>
-            </p>
-          </div>
-          <Link href="/dashboard/add" className={cn(buttonVariants({ variant: "default", size: "lg" }), "hidden md:flex gap-2 rounded-full shadow-lg shadow-sky-500/25 shrink-0")}>
-            <Plus className="w-5 h-5" /> Add Password
-          </Link>
-        </div>
-      </motion.section>
-
-      {/* Vault Health Card - Spacious, Readable & Dynamic */}
-      <div className="glass-card-light p-4 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl relative overflow-hidden transition-all duration-300 hover:shadow-2xl">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-5 relative z-10">
-          <div className="flex items-center gap-3.5 sm:gap-4">
-            <div className={`relative flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-900 text-white border-2 shadow-lg shrink-0 ${healthScore >= 80 ? 'border-emerald-400' : healthScore >= 50 ? 'border-amber-400' : 'border-rose-500'
-              }`}>
-              <span className={`text-lg sm:text-xl font-black ${healthScore >= 80 ? 'text-emerald-400' : healthScore >= 50 ? 'text-amber-400' : 'text-rose-400'
-                }`}>
-                {isLoading ? "..." : healthScore}
-              </span>
-            </div>
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${healthScore >= 80 ? 'bg-emerald-500/15 text-emerald-700' : healthScore >= 50 ? 'bg-amber-500/15 text-amber-700' : 'bg-rose-500/15 text-rose-700'
-                  }`}>
-                  {healthScore >= 80 ? 'Optimal' : healthScore >= 50 ? 'Warning' : 'Critical'}
-                </span>
-                <h3 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">Vault Health</h3>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 font-medium break-words leading-snug">
-                {weakCount === 0 && reusedCount === 0
-                  ? "All credentials have strong & unique passwords."
-                  : `${weakCount} weak and ${reusedCount} reused credentials detected.`}
+              <p className="mt-0.5 text-[11px] sm:text-xs text-slate-400 font-medium flex items-center gap-1.5 min-w-0">
+                {currentTime && (
+                  <span className="font-mono text-cyan-300 shrink-0">{currentTime} · {currentDate}</span>
+                )}
+                <span className="text-slate-600 shrink-0">|</span>
+                <ShieldCheck className="w-3 h-3 text-cyan-400 shrink-0" />
+                <span className="truncate">AES-256 zero-knowledge</span>
               </p>
             </div>
+            <Link
+              href="/dashboard/add"
+              className={cn(buttonVariants({ variant: "default" }), "hidden md:flex gap-2 rounded-full shadow-lg shadow-sky-500/25 shrink-0")}
+            >
+              <Plus className="w-4 h-4" /> Add Password
+            </Link>
           </div>
 
-          {/* Interactive Metric Filter Buttons - Small & Compact */}
-          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto pt-2.5 sm:pt-0 border-t sm:border-t-0 sm:border-l border-slate-300/60 sm:pl-5">
-            <button
-              onClick={() => setActiveFilter(activeFilter === 'weak' ? 'all' : 'weak')}
-              className={cn(
-                "flex items-center justify-between sm:flex-col sm:items-start gap-1 p-1.5 px-3 rounded-xl sm:rounded-2xl border transition-all text-left flex-1 sm:flex-none cursor-pointer",
-                activeFilter === 'weak'
-                  ? 'bg-amber-500/20 border-amber-500/50 shadow-md ring-2 ring-amber-400/40'
-                  : 'bg-white/70 hover:bg-white/90 border-slate-200'
-              )}
-            >
-              <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" /> Weak
-              </span>
-              <span className="font-extrabold text-xs sm:text-sm text-slate-900">{weakCount}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveFilter(activeFilter === 'reused' ? 'all' : 'reused')}
-              className={cn(
-                "flex items-center justify-between sm:flex-col sm:items-start gap-1 p-1.5 px-3 rounded-xl sm:rounded-2xl border transition-all text-left flex-1 sm:flex-none cursor-pointer",
-                activeFilter === 'reused'
-                  ? 'bg-rose-500/20 border-rose-500/50 shadow-md ring-2 ring-rose-400/40'
-                  : 'bg-white/70 hover:bg-white/90 border-slate-200'
-              )}
-            >
-              <span className="text-[10px] sm:text-[11px] text-slate-600 font-bold flex items-center gap-1">
-                <ShieldAlert className="w-3 h-3 text-rose-500 shrink-0" /> Reused
-              </span>
-              <span className="font-extrabold text-xs sm:text-sm text-slate-900">{reusedCount}</span>
-            </button>
+          <div className="relative z-10 flex items-center gap-2.5 px-3.5 sm:px-5 py-2.5 border-t border-white/10 bg-white/[0.03]">
+            <div className={cn("flex items-center justify-center w-9 h-9 rounded-xl bg-slate-900 border-2 shrink-0", health.ring)}>
+              <span className={cn("text-sm font-black", health.text)}>{isLoading ? "…" : healthScore}</span>
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="text-[11px] text-slate-400 font-semibold">Vault health</p>
+              <p className={cn("text-xs font-bold uppercase tracking-wide", health.text)}>{health.label}</p>
+            </div>
+            <HealthChip
+              icon={AlertTriangle} label="Weak" count={weakCount}
+              tone="text-amber-300 border-amber-400/30 bg-amber-500/10"
+              onClick={() => openView("weak")}
+            />
+            <HealthChip
+              icon={ShieldAlert} label="Reused" count={reusedCount}
+              tone="text-rose-300 border-rose-400/30 bg-rose-500/10"
+              onClick={() => openView("reused")}
+            />
           </div>
+        </motion.section>
+      ) : (
+        /* ---------- Folder / filter header with back arrow ---------- */
+        <div className="flex items-center gap-3">
+          <button
+            onClick={goHome}
+            aria-label="Back to folders"
+            className="w-10 h-10 rounded-full flex items-center justify-center bg-white/5 border border-white/15 text-slate-200 hover:bg-white/10 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          {viewMeta?.style && (
+            <div className={cn("w-10 h-10 rounded-xl border flex items-center justify-center shrink-0", viewMeta.style.tile)}>
+              <viewMeta.style.icon className="w-5 h-5" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white truncate">{viewMeta?.title}</h1>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">{viewMeta?.subtitle}</p>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Sticky search ---------- */}
+      <div className="sticky top-0 z-30 -mx-3.5 px-3.5 py-2 sm:mx-0 sm:px-0 bg-[#0b1728]/80 backdrop-blur-xl">
+        <div className="relative">
+          <input
+            type="text"
+            placeholder={view === null ? "Search all vault items…" : `Search in ${viewMeta?.title ?? "list"}…`}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-11 pr-10 h-11 bg-white/5 border border-white/15 text-white placeholder:text-slate-500 rounded-xl text-sm outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/40"
+          />
+          <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+            <Search className="h-3.5 w-3.5" />
+          </div>
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Vault Section */}
-      <section className="space-y-5 pt-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3 sm:mb-4">
-          <div>
-            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-              <span>Vault Passwords</span>
-              {activeFilter !== 'all' && (
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                  Filter: {activeFilter}
-                </span>
-              )}
-            </h2>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
-              Showing {filteredVaultItems.length} of {vaultItems.length} items
-            </p>
-          </div>
-
-          {/* Real-time Search Input Bar */}
-          <div className="relative w-full sm:w-64">
-            <Input
-              type="text"
-              placeholder="Search vault items..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-12 h-10 bg-white/5 border-white/15 text-white placeholder:text-slate-500 rounded-xl text-xs focus-visible:ring-cyan-400/50"
-            />
-            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 pointer-events-none flex items-center justify-center w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shadow-sm">
-              <Search className="h-3.5 w-3.5" />
-            </div>
-            {searchQuery && (
+      {isLoading ? (
+        <VaultItemSkeleton count={4} />
+      ) : view === null && !isSearchingHome ? (
+        /* ================= HOME: folders + recent ================= */
+        <>
+          <section className="space-y-2.5">
+            <div className="flex items-end justify-between">
+              <h2 className="text-base sm:text-lg font-bold text-white">Folders</h2>
               <button
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-[10px] font-bold text-slate-400 hover:text-white bg-white/10 px-1.5 py-0.5 rounded"
+                onClick={() => openView("all")}
+                className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 flex items-center gap-1"
               >
-                Clear
+                <LayoutList className="w-3.5 h-3.5" /> All {vaultItems.length} items
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Password List - Unified Table-Row Container */}
-        {isLoading ? (
-          <VaultItemSkeleton count={4} />
-        ) : filteredVaultItems.length === 0 ? (
-          <div className="text-center p-10 glass-card rounded-3xl border border-dashed border-white/20">
-            <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-4 text-cyan-400">
-              <ShieldCheck className="w-7 h-7" />
             </div>
-            <h3 className="text-lg font-bold text-white">
-              {vaultItems.length === 0 ? "Your vault is empty" : "No matching items found"}
-            </h3>
-            <p className="text-sm text-slate-400 mb-6 mt-1 max-w-sm mx-auto">
-              {vaultItems.length === 0
-                ? "Start building your secure encrypted vault by adding your first credential."
-                : "Try clearing search keywords or active filters."}
-            </p>
-            {vaultItems.length === 0 ? (
-              <Link href="/dashboard/add" className={cn(buttonVariants({ variant: "default" }), "rounded-full shadow-lg shadow-sky-500/25 px-6")}>
-                <Plus className="w-4 h-4 mr-2" /> Add Item
-              </Link>
-            ) : (
-              <Button
-                onClick={() => { setSearchQuery(""); setActiveFilter('all'); }}
-                variant="outline"
-                className="rounded-full px-6 border-white/20 text-white"
-              >
-                Reset Search & Filters
-              </Button>
-            )}
-          </div>
-        ) : (
-          <div className="glass-card rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl overflow-hidden divide-y divide-white/10">
-            {filteredVaultItems.map((item, idx) => (
-              <div
-                key={item.id}
-                className={cn(
-                  "p-3.5 sm:p-4 md:p-4.5 flex items-center justify-between cursor-pointer transition-all duration-200 group",
-                  idx % 2 === 0 ? "bg-transparent" : "bg-white/[0.035]",
-                  "hover:bg-cyan-500/[0.08]"
-                )}
-                onClick={() => {
-                  setSelectedItem(item);
-                  setIsDialogOpen(true);
-                }}
-              >
-                <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 pr-2 sm:pr-4">
-                  <div className="w-10 h-10 sm:w-11 sm:h-11 md:w-12 md:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 text-cyan-300 flex items-center justify-center font-bold text-lg sm:text-xl border border-white/15 shadow-inner shrink-0 group-hover:scale-105 transition-transform">
-                    {item.icon}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-white text-sm sm:text-base group-hover:text-cyan-300 transition-colors leading-snug truncate max-w-[170px] xs:max-w-[220px] sm:max-w-none">
-                        {item.title}
-                      </h3>
-                      <span className="md:hidden text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 shrink-0">
-                        {item.owner || "Personal"}
-                      </span>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
+              {FOLDER_NAMES.map((name) => {
+                const s = FOLDER_STYLES[name];
+                const count = folderCounts[name];
+                return (
+                  <button
+                    key={name}
+                    onClick={() => openView(name)}
+                    className={cn(
+                      "relative overflow-hidden text-left rounded-2xl border p-3 sm:p-4 flex flex-col gap-3 transition-all backdrop-blur-md",
+                      "hover:brightness-125 active:scale-[0.98]",
+                      s.card,
+                      count === 0 && "opacity-60"
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className={cn("w-10 h-10 rounded-xl border flex items-center justify-center", s.tile)}>
+                        <s.icon className="w-5 h-5" />
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5 truncate font-medium max-w-[200px] sm:max-w-xs md:max-w-md">
-                      {item.username || "No username"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                  <span className="hidden md:inline-flex text-xs font-semibold px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 backdrop-blur-md">
-                    {item.owner || "Personal"}
-                  </span>
-                  <Button variant="ghost" size="icon" className="text-slate-400 group-hover:text-white rounded-full w-8 h-8 sm:w-9 sm:h-9">
-                    <MoreVertical className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+                    <div>
+                      <p className="font-bold text-white text-sm sm:text-base leading-tight">{name}</p>
+                      <p className="text-[11px] sm:text-xs text-slate-400 font-medium">
+                        {count} {count === 1 ? "item" : "items"}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {recentItems.length > 0 ? (
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                <Clock className="w-4 h-4 text-cyan-400" /> Recently updated
+              </h2>
+              <ItemList items={recentItems} weakIds={weakIds} reusedIds={reusedIds} showFolder onOpen={openItem} />
+            </section>
+          ) : (
+            <EmptyState isVaultEmpty />
+          )}
+        </>
+      ) : (
+        /* ================= LIST: folder / all / weak / reused / search ================= */
+        <section className="space-y-2.5">
+          {isSearchingHome && (
+            <p className="text-xs text-slate-400 font-medium">
+              {listItems.length} result{listItems.length === 1 ? "" : "s"} across all folders
+            </p>
+          )}
+          {listItems.length === 0 ? (
+            <EmptyState
+              isVaultEmpty={false}
+              message={query ? "No matching items found" : view === "weak" || view === "reused" ? "Nothing here — nice work! 🎉" : "This folder is empty"}
+              onReset={query ? () => setSearchQuery("") : undefined}
+            />
+          ) : listItems.length > 8 && !query ? (
+            <GroupedList items={listItems} weakIds={weakIds} reusedIds={reusedIds} showFolder={!isFolderName(view)} onOpen={openItem} />
+          ) : (
+            <ItemList items={listItems} weakIds={weakIds} reusedIds={reusedIds} showFolder={!isFolderName(view)} onOpen={openItem} />
+          )}
+        </section>
+      )}
 
       {/* Mobile FAB */}
       <div className="md:hidden fixed bottom-20 right-5 z-40">
-        <Link href="/dashboard/add" className="w-14 h-14 rounded-full bg-gradient-to-r from-sky-400 to-indigo-600 text-white shadow-xl shadow-cyan-500/40 flex items-center justify-center border border-white/30 active:scale-95 transition-transform">
+        <Link href="/dashboard/add" aria-label="Add password" className="w-14 h-14 rounded-full bg-gradient-to-r from-sky-400 to-indigo-600 text-white shadow-xl shadow-cyan-500/40 flex items-center justify-center border border-white/30 active:scale-95 transition-transform">
           <Plus className="w-7 h-7" />
         </Link>
       </div>
@@ -352,6 +368,132 @@ export default function DashboardPage() {
         onItemUpdated={refetchVaultItems}
         onItemDeleted={refetchVaultItems}
       />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function HealthChip({ icon: Icon, label, count, tone, onClick }: {
+  icon: typeof AlertTriangle; label: string; count: number; tone: string; onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={count === 0}
+      className={cn(
+        "flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-[11px] font-bold transition-all shrink-0",
+        "hover:brightness-125 active:scale-95 disabled:opacity-40 disabled:pointer-events-none",
+        tone
+      )}
+    >
+      <Icon className="w-3.5 h-3.5" />
+      <span className="hidden min-[380px]:inline">{label}</span>
+      <span className="text-white">{count}</span>
+    </button>
+  );
+}
+
+interface ListProps {
+  items: DecryptedVaultItem[];
+  weakIds: Set<string>;
+  reusedIds: Set<string>;
+  showFolder: boolean;
+  onOpen: (item: DecryptedVaultItem) => void;
+}
+
+function ItemList(props: ListProps) {
+  return (
+    <div className="glass-card rounded-2xl sm:rounded-3xl border border-white/15 shadow-xl overflow-hidden divide-y divide-white/[0.07]">
+      {props.items.map((item) => <ItemRow key={item.id} item={item} {...props} />)}
+    </div>
+  );
+}
+
+function GroupedList(props: ListProps) {
+  const groups = props.items.reduce((acc, item) => {
+    const ch = item.title.charAt(0).toUpperCase();
+    const key = /[A-Z]/.test(ch) ? ch : "#";
+    (acc[key] ||= []).push(item);
+    return acc;
+  }, {} as Record<string, DecryptedVaultItem[]>);
+
+  return (
+    <div className="space-y-3">
+      {Object.entries(groups).map(([letter, items]) => (
+        <div key={letter} className="space-y-1.5">
+          <p className="px-1 text-[11px] font-bold tracking-widest text-cyan-400/80">{letter}</p>
+          <ItemList {...props} items={items} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ItemRow({ item, weakIds, reusedIds, showFolder, onOpen }: ListProps & { item: DecryptedVaultItem }) {
+  const folder = folderOf(item);
+  const style = FOLDER_STYLES[folder];
+  const weak = weakIds.has(item.id);
+  const reused = reusedIds.has(item.id);
+
+  return (
+    <button
+      onClick={() => onOpen(item)}
+      className="w-full text-left px-3 sm:px-4 py-2.5 flex items-center gap-3 hover:bg-cyan-500/[0.08] transition-colors group"
+    >
+      <div className={cn(
+        "w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br border border-white/12 flex items-center justify-center font-bold text-base shrink-0",
+        style.avatar
+      )}>
+        {item.icon}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-white text-sm leading-snug truncate group-hover:text-cyan-300 transition-colors">
+          {item.title}
+        </p>
+        <p className="text-[11px] sm:text-xs text-slate-400 truncate font-medium">
+          {item.username || "No username"}
+        </p>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        {showFolder && (
+          <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+            <span className={cn("w-1.5 h-1.5 rounded-full", style.dot)} />
+            <span className="hidden min-[380px]:inline">{folder}</span>
+          </span>
+        )}
+        {weak && <span title="Weak password" className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px] shadow-amber-400/60" />}
+        {reused && <span title="Reused password" className="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_6px] shadow-rose-500/60" />}
+        <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-300" />
+      </div>
+    </button>
+  );
+}
+
+function EmptyState({ isVaultEmpty, message, onReset }: { isVaultEmpty: boolean; message?: string; onReset?: () => void }) {
+  return (
+    <div className="text-center p-8 glass-card rounded-3xl border border-dashed border-white/20">
+      <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-3 text-cyan-400">
+        <ShieldCheck className="w-6 h-6" />
+      </div>
+      <h3 className="text-base font-bold text-white">{isVaultEmpty ? "Your vault is empty" : message}</h3>
+      {isVaultEmpty && (
+        <>
+          <p className="text-sm text-slate-400 mb-5 mt-1 max-w-sm mx-auto">
+            Start building your secure encrypted vault by adding your first credential.
+          </p>
+          <Link href="/dashboard/add" className={cn(buttonVariants({ variant: "default" }), "rounded-full shadow-lg shadow-sky-500/25 px-6")}>
+            <Plus className="w-4 h-4 mr-2" /> Add Item
+          </Link>
+        </>
+      )}
+      {onReset && (
+        <Button onClick={onReset} variant="outline" className="mt-4 rounded-full px-6 border-white/20 text-white">
+          Clear search
+        </Button>
+      )}
     </div>
   );
 }

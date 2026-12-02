@@ -11,6 +11,8 @@ import { useAuth } from "@/context/AuthContext";
 import { deriveMasterKey, encryptVaultItem } from "@/lib/crypto";
 import { auth } from "@/lib/firebase";
 import { PinInput } from "@/components/ui/PinInput";
+import { FOLDER_STYLES, folderOf } from "@/lib/vaultFolders";
+import { cn } from "@/lib/utils";
 import axios from "axios";
 
 export function PasswordDetailsDialog({ 
@@ -251,13 +253,13 @@ export function PasswordDetailsDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-[#0e1e34] border border-cyan-500/30 text-slate-100 rounded-3xl p-6 shadow-2xl backdrop-blur-2xl">
+      <DialogContent className="sm:max-w-md bg-[#0d1726] backdrop-blur-none border border-white/10 text-slate-100 rounded-3xl p-4 sm:p-6 gap-3 shadow-2xl shadow-black/60 max-h-[90dvh] overflow-y-auto">
         
         {showDeleteConfirm ? (
           /* CUSTOM DARK-GLASSY DELETE CONFIRMATION VIEW */
           <>
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2.5 text-rose-400 font-bold text-xl">
+              <DialogTitle className="flex items-center gap-2.5 text-rose-400 font-semibold text-lg">
                 <Trash2 className="w-5 h-5 text-rose-400 shrink-0" />
                 <span>Delete Credential</span>
               </DialogTitle>
@@ -287,21 +289,25 @@ export function PasswordDetailsDialog({
         ) : !showSecurityPrompt ? (
           <>
             {/* Dialog Header with Edit & Delete Actions */}
-            <DialogHeader className="flex flex-row items-center justify-between gap-4 pb-2 border-b border-white/10">
-              <DialogTitle className="flex items-center gap-3 text-white">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 text-cyan-300 flex items-center justify-center font-bold text-lg border border-white/15 shrink-0">
+            <DialogHeader className="flex flex-row items-start justify-between gap-3 pb-3 pr-7 border-b border-white/10">
+              <DialogTitle className="flex items-start gap-3 text-white min-w-0">
+                <div className={cn(
+                  "w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center font-semibold text-base border border-white/15 shrink-0",
+                  FOLDER_STYLES[folderOf(item)].avatar
+                )}>
                   {item.icon}
                 </div>
-                <div>
+                <div className="min-w-0 pt-0.5">
                   {!isEditing ? (
                     <>
-                      <h3 className="font-extrabold text-xl text-white tracking-wide">{item.title}</h3>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mt-1">
-                        Owner: {item.owner || "Personal"}
+                      <h3 className="font-semibold text-base sm:text-lg leading-snug text-white break-words">{item.title}</h3>
+                      <span className="inline-flex items-center gap-1.5 mt-1 text-[11px] font-medium text-slate-300">
+                        <span className={cn("w-1.5 h-1.5 rounded-full", FOLDER_STYLES[folderOf(item)].dot)} />
+                        {folderOf(item)} folder
                       </span>
                     </>
                   ) : (
-                    <span className="text-sm font-bold text-cyan-400 uppercase tracking-wider">
+                    <span className="text-sm font-semibold text-cyan-300 uppercase tracking-wider">
                       Edit Credential
                     </span>
                   )}
@@ -311,35 +317,35 @@ export function PasswordDetailsDialog({
               <div className="flex items-center gap-1.5 shrink-0">
                 {!isEditing ? (
                   <>
-                    <Button 
-                      variant="ghost" 
+                    <Button
+                      variant="ghost"
                       size="icon"
                       onClick={handleStartEdit}
-                      className="w-9 h-9 rounded-xl bg-white/5 hover:bg-cyan-500/20 text-cyan-400 border border-white/10"
+                      className="w-8 h-8 rounded-lg bg-white/5 hover:bg-cyan-500/20 text-cyan-300 border border-white/10"
                       title="Edit Item"
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <Edit3 className="w-3.5 h-3.5" />
                     </Button>
-                    <Button 
-                      variant="ghost" 
+                    <Button
+                      variant="ghost"
                       size="icon"
                       onClick={() => setShowDeleteConfirm(true)}
                       disabled={isDeleting}
-                      className="w-9 h-9 rounded-xl bg-white/5 hover:bg-rose-500/20 text-rose-400 border border-white/10"
+                      className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/20 text-rose-300 border border-white/10"
                       title="Delete Item"
                     >
-                      {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                      {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                     </Button>
                   </>
                 ) : (
-                  <Button 
-                    variant="ghost" 
+                  <Button
+                    variant="ghost"
                     size="icon"
                     onClick={() => setIsEditing(false)}
-                    className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 border border-white/10"
+                    className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
                     title="Cancel Edit"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </Button>
                 )}
               </div>
@@ -347,90 +353,48 @@ export function PasswordDetailsDialog({
 
             {/* Read-Only View vs Edit Form View */}
             {!isEditing ? (
-              <div className="space-y-5 py-4">
-                <div className="space-y-1.5">
-                  <Label className="text-slate-300 font-semibold text-xs">Username / Account</Label>
-                  <div className="flex items-center gap-2">
-                    <Input 
-                      value={item.username} 
-                      readOnly 
-                      className="bg-white/5 border-white/15 text-slate-100 font-medium focus-visible:ring-cyan-400/50" 
-                    />
-                    <Button 
-                      variant="outline" 
-                      size="icon" 
-                      onClick={() => handleCopy(item.username, "Username")}
-                      className="border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 shrink-0"
-                    >
-                      <Copy className="w-4 h-4 text-cyan-300" />
-                    </Button>
-                  </div>
-                </div>
+              // Plain text (not <input>) so password-manager extensions don't inject
+              // their icons over the values, and long values wrap instead of clipping.
+              <div className="space-y-2.5 pt-1">
+                <DetailField label="Username / Account" onCopy={item.username ? () => handleCopy(item.username, "Username") : undefined}>
+                  <span className="break-all">{item.username || <span className="text-slate-500">No username</span>}</span>
+                </DetailField>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-slate-300 font-semibold text-xs">Password</Label>
-                    {isRevealed && (
-                      <span className="text-xs text-emerald-400 font-bold">Auto-hides in {countdown}s</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Input 
-                      type={isRevealed ? "text" : "password"} 
-                      value={isRevealed ? (item?.password || "") : "••••••••••••••••"} 
-                      readOnly 
-                      className={`font-mono bg-white/5 border-white/15 ${isRevealed ? "text-cyan-300 font-bold text-base" : "text-slate-400"}`}
-                    />
-                    {!isRevealed ? (
-                      <Button 
-                        onClick={handleRevealRequest} 
-                        className="gap-2 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold px-4 shrink-0 shadow-lg shadow-cyan-500/20"
-                      >
-                        <Eye className="w-4 h-4" /> Reveal
-                      </Button>
-                    ) : (
-                      <Button 
-                        variant="outline" 
-                        size="icon" 
-                        onClick={() => handleCopy(item.password || "", "Password")}
-                        className="border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 shrink-0"
-                      >
-                        <Copy className="w-4 h-4 text-cyan-300" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                <DetailField
+                  label="Password"
+                  extra={isRevealed ? <span className="text-emerald-300">Hides in {countdown}s</span> : null}
+                  onCopy={isRevealed ? () => handleCopy(item.password || "", "Password") : undefined}
+                  action={!isRevealed ? (
+                    <Button
+                      onClick={handleRevealRequest}
+                      className="h-8 px-3 gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-semibold text-xs shrink-0"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> Reveal
+                    </Button>
+                  ) : undefined}
+                >
+                  {isRevealed
+                    ? <span className="font-mono text-cyan-200 break-all">{item?.password || ""}</span>
+                    : <span className="font-mono text-slate-400 tracking-widest">••••••••••••</span>}
+                </DetailField>
 
                 {item.url && (
-                  <div className="space-y-1.5 pt-2 border-t border-white/10">
-                    <Label className="text-slate-300 font-semibold text-xs">Website URL</Label>
-                    <div className="flex items-center gap-2">
-                      <Input 
-                        value={item.url} 
-                        readOnly 
-                        className="bg-white/5 border-white/15 text-slate-200" 
-                      />
-                      <Button 
-                        variant="outline" 
-                        size="icon" 
-                        onClick={() => handleCopy(item.url, "URL")}
-                        className="border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 shrink-0"
-                      >
-                        <Copy className="w-4 h-4 text-cyan-300" />
-                      </Button>
-                    </div>
-                  </div>
+                  <DetailField label="Website" onCopy={() => handleCopy(item.url, "URL")}>
+                    <a
+                      href={/^https?:\/\//i.test(item.url) ? item.url : `https://${item.url}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-300 hover:text-sky-200 underline-offset-2 hover:underline break-all"
+                    >
+                      {item.url.replace(/^https?:\/\//i, "")}
+                    </a>
+                  </DetailField>
                 )}
 
                 {item.notes && (
-                  <div className="space-y-1.5 pt-2 border-t border-white/10">
-                    <Label className="text-slate-300 font-semibold text-xs">Secure Notes</Label>
-                    <textarea 
-                      value={item.notes} 
-                      readOnly 
-                      className="flex w-full rounded-2xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-slate-200 shadow-sm focus-visible:outline-none min-h-[80px]" 
-                    />
-                  </div>
+                  <DetailField label="Secure Notes">
+                    <span className="whitespace-pre-wrap break-words text-slate-200">{item.notes}</span>
+                  </DetailField>
                 )}
               </div>
             ) : (
@@ -542,7 +506,7 @@ export function PasswordDetailsDialog({
                 <Lock className="w-8 h-8 text-cyan-300 filter drop-shadow-[0_0_8px_rgba(0,242,254,0.6)]" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-xl font-extrabold tracking-tight text-white">
+                <h3 className="text-lg font-semibold tracking-tight text-white">
                   {hasPinConfigured ? "4-digit code" : "Set 4-Digit Security PIN"}
                 </h3>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
@@ -597,5 +561,36 @@ export function PasswordDetailsDialog({
 
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DetailField({ label, extra, children, onCopy, action }: {
+  label: string;
+  extra?: React.ReactNode;
+  children: React.ReactNode;
+  onCopy?: () => void;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-[#152236] border border-white/[0.06] px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-400 mb-0.5">
+          <span>{label}</span>
+          {extra}
+        </div>
+        <div className="text-sm font-medium text-slate-100 leading-snug">{children}</div>
+      </div>
+      {action}
+      {onCopy && (
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label={`Copy ${label}`}
+          className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/5 hover:bg-white/10 border border-white/10 text-cyan-300 shrink-0"
+        >
+          <Copy className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
   );
 }

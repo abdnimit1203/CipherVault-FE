@@ -1,14 +1,12 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { KeyRound, Copy, RefreshCw, Check, ShieldCheck, Plus, Sliders } from "lucide-react";
+import { KeyRound, Copy, RefreshCw, Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 import Link from "next/link";
-import { motion } from "framer-motion";
 
 export default function GeneratorPage() {
   const [length, setLength] = useState(18);
@@ -79,56 +77,52 @@ export default function GeneratorPage() {
   const strengthInfo = getStrengthLabel();
 
   return (
-    <div className="flex-1 p-4 md:p-8 space-y-6 max-w-2xl mx-auto">
-      <section className="space-y-1">
-        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
-          <KeyRound className="w-7 h-7 text-cyan-400" />
+    <div className="flex-1 px-3.5 pt-4 pb-6 sm:p-4 md:p-8 space-y-4 md:space-y-6 max-w-2xl mx-auto">
+      <section className="space-y-0.5">
+        <h1 className="text-lg sm:text-2xl font-semibold tracking-tight text-white flex items-center gap-2">
+          <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400" />
           <span>Password Generator</span>
         </h1>
-        <p className="text-slate-400 text-sm">
-          Generate cryptographically random, uncrackable passwords in one tap.
+        <p className="text-slate-400 text-xs sm:text-sm">
+          Cryptographically random passwords in one tap.
         </p>
       </section>
 
-      <Card className="glass-card border-cyan-500/30 bg-cyan-950/20 shadow-2xl rounded-3xl">
-        <CardHeader className="p-6 pb-2">
-          <CardTitle className="text-base text-slate-300 font-semibold">
-            Generated Password
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-6 pt-0 space-y-6">
-          
-          {/* Display Output Box */}
-          <div className="relative flex items-center justify-between bg-slate-950/80 border border-white/15 rounded-2xl p-4 shadow-inner gap-3">
-            <span className="font-mono text-lg md:text-xl text-cyan-300 font-bold tracking-wider break-all select-all">
-              {generatedPassword || "Select options below"}
-            </span>
+      <Card className="glass-card border-cyan-500/30 bg-cyan-950/20 shadow-2xl rounded-2xl sm:rounded-3xl py-0 gap-0">
+        <CardContent className="p-4 sm:p-6 space-y-5">
 
-            <div className="flex items-center gap-2 shrink-0">
+          {/* Output: password on its own full-width line, actions below */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-slate-400">Generated Password</p>
+            <div className="bg-slate-950/80 border border-white/15 rounded-xl px-3.5 py-3 shadow-inner">
+              <span className="block font-mono text-[15px] sm:text-lg leading-relaxed text-cyan-300 font-medium tracking-wide break-all select-all">
+                {generatedPassword || "Select options below"}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
               <Button
-                size="icon"
                 variant="ghost"
                 onClick={generatePassword}
-                className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 text-cyan-400 border border-white/10"
+                className="h-10 px-3.5 gap-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-cyan-300 border border-white/10 text-sm font-medium"
                 title="Regenerate"
               >
                 <RefreshCw className="w-4 h-4" />
+                <span>New</span>
               </Button>
-
               <Button
                 onClick={handleCopy}
-                className="gap-2 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-bold px-4 rounded-xl shadow-lg shadow-cyan-500/20"
+                className="flex-1 h-10 gap-2 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-semibold text-sm rounded-xl shadow-lg shadow-cyan-500/20"
               >
                 {isCopied ? <Check className="w-4 h-4 text-slate-950" /> : <Copy className="w-4 h-4" />}
-                <span>{isCopied ? "Copied" : "Copy"}</span>
+                <span>{isCopied ? "Copied" : "Copy password"}</span>
               </Button>
             </div>
           </div>
 
           {/* Strength Bar */}
           <div className="space-y-1.5">
-            <div className="flex justify-between items-center text-xs font-semibold">
-              <span className="text-slate-400">Security Rating</span>
+            <div className="flex justify-between items-center text-xs font-medium">
+              <span className="text-slate-400">Security rating</span>
               <span className={strengthInfo.color}>{strengthInfo.text}</span>
             </div>
             <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex gap-1 p-0.5">
@@ -143,11 +137,11 @@ export default function GeneratorPage() {
             </div>
           </div>
 
-          {/* Controls: Length Slider */}
-          <div className="space-y-3 pt-2 border-t border-white/10">
+          {/* Length Slider */}
+          <div className="space-y-2.5 pt-4 border-t border-white/10">
             <div className="flex justify-between items-center">
-              <Label className="text-sm font-bold text-slate-200">Password Length</Label>
-              <span className="font-mono font-bold text-cyan-300 text-base bg-cyan-500/15 px-3 py-1 rounded-xl border border-cyan-500/30">
+              <Label className="text-sm font-medium text-slate-200">Length</Label>
+              <span className="font-mono font-medium text-cyan-300 text-sm bg-cyan-500/15 px-2.5 py-0.5 rounded-lg border border-cyan-500/30">
                 {length} chars
               </span>
             </div>
@@ -161,56 +155,39 @@ export default function GeneratorPage() {
             />
           </div>
 
-          {/* Character Options Grid */}
-          <div className="grid grid-cols-2 gap-3 pt-2">
-            <label className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition-all">
-              <input
-                type="checkbox"
-                checked={includeUpper}
-                onChange={(e) => setIncludeUpper(e.target.checked)}
-                className="w-4 h-4 accent-cyan-400 rounded"
-              />
-              <span className="text-xs font-semibold text-slate-200">Uppercase (A-Z)</span>
-            </label>
-
-            <label className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition-all">
-              <input
-                type="checkbox"
-                checked={includeLower}
-                onChange={(e) => setIncludeLower(e.target.checked)}
-                className="w-4 h-4 accent-cyan-400 rounded"
-              />
-              <span className="text-xs font-semibold text-slate-200">Lowercase (a-z)</span>
-            </label>
-
-            <label className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition-all">
-              <input
-                type="checkbox"
-                checked={includeNumbers}
-                onChange={(e) => setIncludeNumbers(e.target.checked)}
-                className="w-4 h-4 accent-cyan-400 rounded"
-              />
-              <span className="text-xs font-semibold text-slate-200">Numbers (0-9)</span>
-            </label>
-
-            <label className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition-all">
-              <input
-                type="checkbox"
-                checked={includeSymbols}
-                onChange={(e) => setIncludeSymbols(e.target.checked)}
-                className="w-4 h-4 accent-cyan-400 rounded"
-              />
-              <span className="text-xs font-semibold text-slate-200">Symbols (!@#$)</span>
-            </label>
+          {/* Character Options */}
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ["Uppercase", "A-Z", includeUpper, setIncludeUpper],
+              ["Lowercase", "a-z", includeLower, setIncludeLower],
+              ["Numbers", "0-9", includeNumbers, setIncludeNumbers],
+              ["Symbols", "!@#$", includeSymbols, setIncludeSymbols],
+            ] as const).map(([label, hint, checked, setChecked]) => (
+              <label
+                key={label}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10 transition-all min-w-0"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                  className="w-4 h-4 accent-cyan-400 rounded shrink-0"
+                />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-xs font-medium text-slate-200">{label}</span>
+                  <span className="block text-[11px] font-mono text-slate-500">{hint}</span>
+                </span>
+              </label>
+            ))}
           </div>
 
-          {/* Save to Vault Action */}
+          {/* Save to Vault */}
           <div className="pt-4 border-t border-white/10">
             <Link
               href={`/dashboard/add?password=${encodeURIComponent(generatedPassword)}`}
-              className="w-full py-3.5 rounded-2xl bg-white/5 hover:bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold text-sm flex items-center justify-center gap-2 transition-all"
+              className="w-full h-11 rounded-xl bg-white/5 hover:bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-medium text-sm flex items-center justify-center gap-2 transition-all"
             >
-              <Plus className="w-4 h-4" /> Save This Password to Vault
+              <Plus className="w-4 h-4" /> Save to Vault
             </Link>
           </div>
 

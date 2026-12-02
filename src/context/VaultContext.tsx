@@ -69,6 +69,8 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
               owner: item.owner || "Personal",
               icon: item.title.charAt(0).toUpperCase(),
               ...data,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
             };
           } catch (err) {
             console.error("Failed to decrypt item:", item._id, err);
