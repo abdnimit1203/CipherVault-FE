@@ -1,7 +1,7 @@
 # CipherVault: Folder redesign + browser extension plan
 
-> Status (02/12/2026): **Paused.** The owner is working on another app first.
-> Phase 0 is coded but not committed. Everything else is planning only.
+> Status (02/12/2026): Phase 0 is **shipped** to `main`. The extension is **planned, not started**.
+> Target: **Google Chrome desktop only**, installed free with Developer mode.
 > Written so a future session (human or agent) can resume without the original chat.
 
 ---
@@ -57,23 +57,29 @@ nudged to add one, because the extension matches sites by URL.
 
 ---
 
-## Extension: tech choice and distribution (all free)
+## Extension: tech choice and distribution (Chrome only, free)
 
-- **Framework: [WXT](https://wxt.dev)** with React, Vite and Tailwind. One codebase builds for Chrome/Edge (MV3) and Firefox.
+> **Decision (02/12/2026): Chrome desktop only.** The owner uses Google Chrome. Firefox, Edge and
+> Brave are dropped. No store publishing, because the Chrome Web Store needs a $5 fee and the owner
+> can't spend money.
+
+- **Framework: [WXT](https://wxt.dev)** with React, Vite and Tailwind, building only the Chrome MV3 target.
+  It is still worth using for a single browser: it generates the manifest, gives hot reload while
+  developing, and keeps Firefox possible later at no cost.
   New folder: `CipherVault/CipherVault-Extension` (its own git repo).
 - **Reused:** `src/lib/crypto.ts` (Argon2id via hash-wasm, which needs `'wasm-unsafe-eval'` in the CSP, plus AES-GCM), the `/api/vault` endpoints, Tailwind tokens.
-- **Backend change:** add the extension origins (`chrome-extension://<id>`, `moz-extension://<id>`) to CORS. Nothing else.
+- **Backend change:** add the extension origin (`chrome-extension://<id>`) to CORS. Nothing else.
+  Pin the ID by putting a fixed `key` in the manifest, so the ID stays the same on every machine and every reinstall.
 - **Master Key:** kept in `chrome.storage.session` (memory only, wiped when the browser closes). It never touches disk or the server.
 - **Firebase login:** `signInWithPopup` doesn't work in MV3. Use email/password, `chrome.identity.launchWebAuthFlow`, or hand the token over from the logged-in web app.
 
-| Channel | How | Cost |
-|---|---|---|
-| Chrome / Brave (own use) | `chrome://extensions` → Developer mode → Load unpacked | Free (Web Store needs a $5 fee, skipped) |
-| **Firefox, desktop + Android** | addons.mozilla.org, listed or unlisted. Signing is required even for personal use. Upload source code and build steps, because the bundle is built. | Free |
-| Microsoft Edge | Edge Add-ons store | Free |
+**Install (free):** `npm run build`, open `chrome://extensions`, turn on Developer mode, click
+**Load unpacked**, and pick `.output/chrome-mv3`. It stays installed across restarts.
+**Update:** `git pull`, `npm run build`, then press **Reload** on the extension card. There is no auto-update without the store.
 
-**Firefox for Android supports extensions**, so this also gives phone autofill. Chrome for Android doesn't.
-Both stores need a privacy policy URL, so add a `/privacy` page to the Netlify site.
+**Limits of this choice**
+- **No phone autofill.** Chrome for Android doesn't run extensions. On the phone, keep using the PWA and copy from there.
+- If the $5 Web Store fee ever becomes OK, the same build can be uploaded as **Unlisted** to get auto-update. It would need a `/privacy` page on the Netlify site.
 
 ---
 
@@ -102,8 +108,9 @@ Never auto-update. If the vault is locked, keep the pending save in memory and a
 On `autocomplete="new-password"` fields, offer a generated password. Tell users to turn off Chrome's built-in "Save password?" prompt so the two don't clash.
 Hard sites (multi-step logins like Google, unusual SPA forms) get fixed site by site over time.
 
-### Phase 4: Publish
-Firefox build, AMO submission (with source code), Edge submission, `/privacy` page.
+### Phase 4: Install and harden
+A README with install and update steps, a fixed extension ID (manifest `key`), the production API URL baked in,
+and an auto-lock timer (wipe the key from `chrome.storage.session` after N minutes idle).
 
 **Open decision:** should autofill ask for the PIN every time, or only need the vault to be unlocked?
 
@@ -115,13 +122,15 @@ One "session" is roughly one working sitting with Claude Code (about 1–2 hours
 
 | Phase | Sessions | Rough total time | Hard part |
 |---|---|---|---|
-| 0: finish folder redesign | less than 0.5 | 15–20 min | none |
+| 0: folder redesign | done | done (shipped 02/12/2026, `ee0b2df`) | none |
 | A: label, login method, last used | 1 | 1–2 h | migration-free, simple |
 | 1: WXT setup + popup | 1–2 | 3–5 h | Firebase auth inside the extension |
 | 2: autofill + account picker | 2 | 4–6 h | detecting forms on varied sites |
 | 3: save/update prompt | 2 | 4–6 h | knowing when a login really succeeded |
-| 4: publish (Firefox/Edge) | 1 | 2–3 h + store review wait (days) | store paperwork |
-| **Total** | **about 7–9** | **about 15–25 h** spread over several days | |
+| 4: install + harden (Chrome only) | 0.5 | about 1 h | none (no store, no review) |
+| **Total** | **about 6.5–8.5** | **about 13–20 h** spread over several days | |
+
+Dropping Firefox and Edge saves about 2 h of store work and removes the days of review wait.
 
 Phases 2 and 3 never fully finish. Expect small per-site fixes after release.
 **Smallest useful stop:** Phase 0 + A + 1, about 5–7 h. That already removes the need to open the website just to copy a password.
